@@ -186,6 +186,17 @@ select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     </div>
   </details>
 
+  <details class="sec">
+    <summary>Zoning &amp; land use</summary>
+    <div class="sec-body">
+    <label class="opt"><input type="checkbox" id="showZoning"> Show zoning (by-law)</label>
+    <div class="legend" id="zoningLegend"></div>
+    <label class="opt"><input type="checkbox" id="showOp"> Show Official Plan land use</label>
+    <div class="legend" id="opLegend"></div>
+    <p class="note">Cities so far: Welland. Colours group each city's zones into broad classes; click a parcel for its exact zone or designation. Zoning is the current by-law (Welland: 2017-117); the Official Plan shows intended future use. Check the by-law text before relying on it.</p>
+    </div>
+  </details>
+
   <div class="status" id="ccimStatus" role="status"></div>
   <div class="status" id="osmStatus" role="status"></div>
 
@@ -436,12 +447,12 @@ function osmPopup(t) {
 }
 
 // One Leaflet layer per category (legend checkboxes add/remove them); province data is added as it loads.
-function infraGroup({ cats, catOf, style, master, legend, extra = {}, onFirstShow }) {
+function infraGroup({ cats, catOf, style, master, legend, extra = {}, onFirstShow, popup = osmPopup, vector = { pane: 'osm', renderer: osmSvg } }) {
   const layers = Object.fromEntries(cats.map(c => [c.key, L.geoJSON(null, {
-    pane: 'osm', renderer: osmSvg,
+    ...vector,
     style: f => style(f.properties),
-    pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 5, ...style(f.properties), pane: 'osm', renderer: osmSvg }),
-  }).bindPopup(l => osmPopup(l.feature.properties))]));
+    pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 5, ...style(f.properties), ...vector }),
+  }).bindPopup(l => popup(l.feature.properties))]));
   Object.assign(layers, extra);   // live layers that aren't loaded from our data files
   const counts = Object.fromEntries(cats.map(c => [c.key, 0]));
   checkRows($(legend), cats.map(c => ({ ...c, label: `${c.label} <span class="note" data-count="${c.key}">0</span>` })), sync);
@@ -1123,9 +1134,29 @@ $('searchForm').addEventListener('submit', async e => {
   }
 });
 
+// --- Zoning & Official Plan land use, city by city (fetch_zoning.py). Drawn on the shared canvas: thousands of parcels.
+const ZONING_FILES = ['zoning-welland.js'];
+const ZONE_CATS = [['res', 'Residential', '#f4d03f'], ['com', 'Commercial / mixed use', '#e74c3c'], ['ind', 'Industrial / employment', '#8e44ad'],
+  ['inst', 'Institutional', '#3498db'], ['open', 'Open space / environmental', '#27ae60'], ['agr', 'Agricultural / rural', '#c8b27d'], ['other', 'Other (rail, landfill, policy areas)', '#95a5a6']]
+  .map(([key, label, color]) => ({ key, label, color, swatch: `<span class="sw" style="background:${color}"></span>` }));
+const zoneStyle = p => { const c = ZONE_CATS.find(z => z.key === p.zcat)?.color || '#95a5a6'; return { color: c, weight: 0.6, fillColor: c, fillOpacity: 0.45 }; };
+const zonePopup = p => `<div class="pop"><h3>${esc(p.desc || p.zone || 'Zone')}</h3><dl>
+  ${row(p.layer, p.city)}${row('Zone', p.zone)}${row('Site-specific policy', p.spa)}${row('Other use', p.other)}</dl>
+  ${p.doc ? `<a href="${esc(p.doc)}" target="_blank" rel="noopener">By-law text</a>` : ''}</div>`;
+let zoningReady = null;
+const loadZoning = () => zoningReady ??= Promise.allSettled(ZONING_FILES.map(f =>
+  loadScript(`data/${f}`, () => osmStatus(`Could not load data/${f}: run "python fetch_zoning.py" in this folder.`, true))));
+const zoneGroup = (master, legend) => infraGroup({ cats: ZONE_CATS, catOf: p => p.zcat, style: zoneStyle, master, legend,
+  popup: zonePopup, vector: {}, onFirstShow: loadZoning });
+const addZoning = zoneGroup('showZoning', 'zoningLegend'), addOp = zoneGroup('showOp', 'opLegend');
+window.ZONING_LOADED = d => {
+  const tag = (fc, layer) => fc.features.map(f => (Object.assign(f.properties, { city: d.city, layer }), f));
+  addZoning(tag(d.zoning, 'Zoning')); addOp(tag(d.op, 'Official Plan'));
+};
+
 // --- Shareable link: the address bar's #hash holds the view, basemap, layer choices and any site report
-const LEGENDS = ['ccimLegend', 'osmLegend', 'gasLegend', 'telecomLegend'];
-const MASTERS = ['showCcim', 'showContours', 'showOsm', 'showGas', 'showTelecom'];
+const LEGENDS = ['ccimLegend', 'osmLegend', 'gasLegend', 'telecomLegend', 'zoningLegend', 'opLegend'];
+const MASTERS = ['showCcim', 'showContours', 'showOsm', 'showGas', 'showTelecom', 'showZoning', 'showOp'];
 let restoring = true, hashTimer = null;
 function stateHash() {
   const c = map.getCenter(), q = new URLSearchParams();
