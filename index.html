@@ -193,7 +193,7 @@ select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     <div class="legend" id="zoningLegend"></div>
     <label class="opt"><input type="checkbox" id="showOp"> Show Official Plan land use</label>
     <div class="legend" id="opLegend"></div>
-    <p class="note">Cities so far: Welland, Greater Sudbury (zoning only) and Thunder Bay; each loads when you zoom in on it. Colours group each city's zones into broad classes; click a parcel for its exact zone or designation. Zoning is the current by-law; the Official Plan shows intended future use. Check the by-law text before relying on it.</p>
+    <p class="note">Cities so far: Welland, Greater Sudbury (zoning only), Thunder Bay, London and Milton (zoning only); each loads when you zoom in on it. Colours group each city's zones into broad classes; click a parcel for its exact zone or designation. Zoning is the current by-law; the Official Plan shows intended future use. Check the by-law text before relying on it.</p>
     </div>
   </details>
 
@@ -1146,6 +1146,8 @@ const ZONING_CITIES = [
   { file: 'zoning-welland.js', name: 'Welland', b: [[42.92, -79.32], [43.05, -79.15]] },
   { file: 'zoning-sudbury.js', name: 'Greater Sudbury', noOp: true, b: [[46.19, -81.60], [46.98, -80.55]] },
   { file: 'zoning-thunderbay.js', name: 'Thunder Bay', b: [[48.28, -89.43], [48.52, -89.11]] },
+  { file: 'zoning-london.js', name: 'London', b: [[42.82, -81.40], [43.08, -81.10]] },
+  { file: 'zoning-milton.js', name: 'Milton', noOp: true, b: [[43.41, -80.17], [43.63, -79.72]] },
 ].map(c => ({ ...c, b: L.latLngBounds(c.b) }));
 const ZONE_CATS = [['res', 'Residential', '#f4d03f'], ['com', 'Commercial / mixed use', '#e74c3c'], ['ind', 'Industrial / employment', '#8e44ad'],
   ['inst', 'Institutional', '#3498db'], ['open', 'Open space / environmental', '#27ae60'], ['agr', 'Agricultural / rural', '#c8b27d'], ['other', 'Other (rail, airport, utilities, future development)', '#95a5a6']]

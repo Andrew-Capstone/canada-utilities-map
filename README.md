@@ -4,7 +4,7 @@ One map combining:
 
 - **OEB Centralized Capacity Information Map (CCIM):** available load and DER hosting capacity by feeder area, loaded live from the OEB's public ArcGIS service.
 - **Fibre & telecom:** CN/CP mainline railways as a stand-in for long-haul fibre corridors (no public route data exists); Alberta SuperNet sites (Edmonton region); OpenStreetMap telecom lines, data centres and exchanges; official Northwestel and N.W.T. fibre routes (live from the N.W.T. government); ISED-flagged communities without a fibre backbone or that rely on satellite.
-- **Zoning & Official Plan land use**, city by city (so far: Welland, Greater Sudbury and Thunder Bay), grouped into broad classes with the exact zone in each parcel's popup.
+- **Zoning & Official Plan land use**, city by city (so far: Welland, Greater Sudbury, Thunder Bay, London and Milton), grouped into broad classes with the exact zone in each parcel's popup.
 - **Power and gas infrastructure across Canada** from OpenStreetMap, the same data shown on [Open Infrastructure Map](https://openinframap.org). Each province loads when you pan to it (zoom 5 or closer).
 
 Open `index.html` (or the published GitHub Pages link). Tick or untick legend rows to filter capacity ranges, voltage classes and gas facility types.
@@ -61,6 +61,8 @@ python fetch_zoning.py
 - Welland zoning (By-law 2017-117) and Official Plan Schedule B land use: City of Welland Open Data (open.welland.ca terms of use). Use with the by-law text; not a legal zoning confirmation.
 - Greater Sudbury zoning: City of Greater Sudbury Open Data. Its Official Plan is published only as PDF schedules.
 - Thunder Bay zoning (By-law 1/2022, city map service) and Official Plan 2019 land use (City of Thunder Bay Open Data).
+- London zoning (By-law Z.-1) and The London Plan place types: City of London (maps.london.ca).
+- Milton urban (016-2014) and rural (144-2003) zoning: Town of Milton, Discover Milton open data. Its Official Plan is published only as PDF schedules.
 - Timmins and St. Thomas publish zoning only in web viewers, with no downloadable data, so they aren't on the map.
 - Basemaps: Esri Light/Dark Gray Canvas, World Imagery (satellite), World Hillshade and World Topographic.
 - Contour lines: generated in the browser from AWS Terrain Tiles (NRCan CDEM, SRTM), accurate to a few metres.
