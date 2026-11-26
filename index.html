@@ -193,7 +193,7 @@ select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     <div class="legend" id="zoningLegend"></div>
     <label class="opt"><input type="checkbox" id="showOp"> Show Official Plan land use</label>
     <div class="legend" id="opLegend"></div>
-    <p class="note">Cities so far: Welland. Colours group each city's zones into broad classes; click a parcel for its exact zone or designation. Zoning is the current by-law (Welland: 2017-117); the Official Plan shows intended future use. Check the by-law text before relying on it.</p>
+    <p class="note">Cities so far: Welland, Greater Sudbury (zoning only) and Thunder Bay; each loads when you zoom in on it. Colours group each city's zones into broad classes; click a parcel for its exact zone or designation. Zoning is the current by-law; the Official Plan shows intended future use. Check the by-law text before relying on it.</p>
     </div>
   </details>
 
@@ -1072,15 +1072,21 @@ async function siteReport(o, title) {
   const here = Object.entries(provinces).filter(([, p]) => p.bounds.contains(o));
   await withTimeout(Promise.allSettled(here.map(([, p]) => p.ready)), 30000);
   await withTimeout(Promise.allSettled(here.flatMap(([code]) => (REG_FILES[code] || []).map(loadGasFile))), 30000);
-  const [cer, cap, der] = await Promise.all([withTimeout(cerNearby(o), 15000), capacityAt(o, 0), capacityAt(o, 2), withTimeout(loadTelecomData(), 30000)]);
+  const [cer, cap, der] = await Promise.all([withTimeout(cerNearby(o), 15000), capacityAt(o, 0), capacityAt(o, 2), withTimeout(loadTelecomData(), 30000), withTimeout(loadZoningIn(o), 30000)]);
   if (siteMarker !== marker) return;   // a newer report replaced this one
 
   const row3 = (label, hit) => `<tr><td>${label}</td><td>${hit ? esc(describeHit(hit.layer)) : '<span class="muted">none within 250 km</span>'}</td><td>${hit ? distText(hit.d) : ''}</td></tr>`;
   const power = addPower.layers, gas = addGas.layers, tel = addTelecom.layers;
   const gasMain = [...pick(gas, ['tcmainline', 'aer16', 'aer8', 'bc_trans', 'sk_pipe', 'on_mnrf', 'transmission']), cer];
   const gasAny = [...gasMain, ...pick(gas, ['aer4', 'aersmall', 'bc_other', 'sk_flow', 'pipeline'])];
+  const city = ZONING_CITIES.find(c => c.b.contains(o));
+  const zoneRow = (label, p) => `<tr><td>${label}</td><td>${p ? esc([p.desc, p.zone && `(${p.zone})`, p.spa && `· policy ${p.spa}`].filter(Boolean).join(' '))
+    : `<span class="muted">${city ? 'no designation here (road or unmapped)' : 'not available'}</span>`}</td><td></td></tr>`;
+  const zoningRows = city ? `<h4>Zoning · ${esc(city.name)}</h4><table>${zoneRow('Zone', zoneAt(o, addZoning))}${city.noOp ? '<tr><td>Official Plan</td><td><span class="muted">not published as map data by this city</span></td><td></td></tr>' : zoneRow('Official Plan', zoneAt(o, addOp))}</table>`
+    : `<h4>Zoning</h4><p class="muted">No zoning data here yet (cities so far: ${ZONING_CITIES.map(c => esc(c.name)).join(', ')}).</p>`;
   const capRow = (label, c, unit = '') => c ? `<tr><td>${label}</td><td>${c.capacityrange ? esc(c.capacityrange + unit) : 'Not reported'}${c.capacity != null ? ` (exact ${c.capacity} MW)` : ''} · ${esc(c.ldc_name || c.idldc || '')}</td><td></td></tr>` : '';
   marker.setPopupContent(`<div class="pop report"><h3>${esc(title || `Site ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}`)}</h3>
+    ${zoningRows}
     <h4>Power</h4><table>
       ${row3('Substation', nearest(o, [power.substation]))}
       ${row3('Line 115 kV+', nearest(o, pick(power, ['v0', 'v1', 'v2'])))}
@@ -1135,24 +1141,42 @@ $('searchForm').addEventListener('submit', async e => {
 });
 
 // --- Zoning & Official Plan land use, city by city (fetch_zoning.py). Drawn on the shared canvas: thousands of parcels.
-const ZONING_FILES = ['zoning-welland.js'];
+// Each city's file loads only when the map (or a checked site) reaches its bounding box [[S, W], [N, E]].
+const ZONING_CITIES = [
+  { file: 'zoning-welland.js', name: 'Welland', b: [[42.92, -79.32], [43.05, -79.15]] },
+  { file: 'zoning-sudbury.js', name: 'Greater Sudbury', noOp: true, b: [[46.19, -81.60], [46.98, -80.55]] },
+  { file: 'zoning-thunderbay.js', name: 'Thunder Bay', b: [[48.28, -89.43], [48.52, -89.11]] },
+].map(c => ({ ...c, b: L.latLngBounds(c.b) }));
 const ZONE_CATS = [['res', 'Residential', '#f4d03f'], ['com', 'Commercial / mixed use', '#e74c3c'], ['ind', 'Industrial / employment', '#8e44ad'],
-  ['inst', 'Institutional', '#3498db'], ['open', 'Open space / environmental', '#27ae60'], ['agr', 'Agricultural / rural', '#c8b27d'], ['other', 'Other (rail, landfill, policy areas)', '#95a5a6']]
+  ['inst', 'Institutional', '#3498db'], ['open', 'Open space / environmental', '#27ae60'], ['agr', 'Agricultural / rural', '#c8b27d'], ['other', 'Other (rail, airport, utilities, future development)', '#95a5a6']]
   .map(([key, label, color]) => ({ key, label, color, swatch: `<span class="sw" style="background:${color}"></span>` }));
 const zoneStyle = p => { const c = ZONE_CATS.find(z => z.key === p.zcat)?.color || '#95a5a6'; return { color: c, weight: 0.6, fillColor: c, fillOpacity: 0.45 }; };
 const zonePopup = p => `<div class="pop"><h3>${esc(p.desc || p.zone || 'Zone')}</h3><dl>
   ${row(p.layer, p.city)}${row('Zone', p.zone)}${row('Site-specific policy', p.spa)}${row('Other use', p.other)}</dl>
   ${p.doc ? `<a href="${esc(p.doc)}" target="_blank" rel="noopener">By-law text</a>` : ''}</div>`;
-let zoningReady = null;
-const loadZoning = () => zoningReady ??= Promise.allSettled(ZONING_FILES.map(f =>
-  loadScript(`data/${f}`, () => osmStatus(`Could not load data/${f}: run "python fetch_zoning.py" in this folder.`, true))));
-const zoneGroup = (master, legend) => infraGroup({ cats: ZONE_CATS, catOf: p => p.zcat, style: zoneStyle, master, legend,
-  popup: zonePopup, vector: {}, onFirstShow: loadZoning });
+// Load the cities whose box touches `area` (bounds or a point); resolves once they're in
+const loadZoningIn = area => Promise.allSettled(ZONING_CITIES.filter(c => c.b.intersects(L.latLngBounds(area, area))).map(c =>
+  c.ready ??= loadScript(`data/${c.file}`, () => { c.ready = null; osmStatus(`Could not load data/${c.file}: run "python fetch_zoning.py" in this folder.`, true); })));
+const zoneGroup = (master, legend) => infraGroup({ cats: ZONE_CATS, catOf: p => p.zcat, style: zoneStyle, master, legend, popup: zonePopup, vector: {} });
 const addZoning = zoneGroup('showZoning', 'zoningLegend'), addOp = zoneGroup('showOp', 'opLegend');
+// Parcels are unreadable below zoom 9, so don't pull every city's file from a Canada-wide view
+const zoningSync = () => { if (($('showZoning').checked || $('showOp').checked) && map.getZoom() >= 9) loadZoningIn(map.getBounds().pad(0.5)); };
+['showZoning', 'showOp'].forEach(id => $(id).addEventListener('change', zoningSync));
+map.on('moveend', zoningSync);
 window.ZONING_LOADED = d => {
   const tag = (fc, layer) => fc.features.map(f => (Object.assign(f.properties, { city: d.city, layer }), f));
-  addZoning(tag(d.zoning, 'Zoning')); addOp(tag(d.op, 'Official Plan'));
+  addZoning(tag(d.zoning, 'Zoning'));
+  if (d.op) addOp(tag(d.op, 'Official Plan'));
 };
+// Zone polygon under a point (even-odd across all rings, matching how the canvas fills them)
+function zoneAt(o, add) {
+  const inRing = r => r.reduce((inside, a, i) => { const b = r[(i || r.length) - 1];
+    return (a.lat > o.lat) !== (b.lat > o.lat) && o.lng < (b.lng - a.lng) * (o.lat - a.lat) / (b.lat - a.lat) + a.lng ? !inside : inside; }, false);
+  const rings = ll => L.LineUtil.isFlat(ll) ? [ll] : ll.flatMap(rings);
+  for (const g of Object.values(add.layers))
+    for (const l of g.getLayers()) if (l.getBounds().contains(o) && rings(l.getLatLngs()).filter(inRing).length % 2) return l.feature.properties;
+  return null;
+}
 
 // --- Shareable link: the address bar's #hash holds the view, basemap, layer choices and any site report
 const LEGENDS = ['ccimLegend', 'osmLegend', 'gasLegend', 'telecomLegend', 'zoningLegend', 'opLegend'];
