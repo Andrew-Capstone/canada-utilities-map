@@ -139,6 +139,15 @@ select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   </details>
 
   <details class="sec">
+    <summary>Highways</summary>
+    <div class="sec-body">
+    <label class="opt"><input type="checkbox" id="showHighways"> Show highways</label>
+    <div class="legend" id="hwyLegend"></div>
+    <p class="note">Drawn above every other layer so highways stay visible; clicks pass through to the layers underneath. OpenStreetMap motorways and trunk roads across Canada.</p>
+    </div>
+  </details>
+
+  <details class="sec">
     <summary>Contour lines</summary>
     <div class="sec-body">
     <label class="opt"><input type="checkbox" id="showContours"> Show contour lines</label>
@@ -973,6 +982,26 @@ const Contours = L.GridLayer.extend({
     return tile;
   },
 });
+// --- Highways (fetch_highways.py): above every data layer, below measurements. The pane ignores the mouse,
+// so its canvas never swallows clicks meant for features underneath.
+const hwyPane = map.createPane('highways');
+hwyPane.style.zIndex = 600; hwyPane.style.pointerEvents = 'none';
+const hwyCanvas = L.canvas({ pane: 'highways' });
+const HWY = [['motorway', 'Motorways (400-series, expressways)', '#ffc400', 3.5], ['trunk', 'Major highways (trunk)', '#ffe14d', 2.5]];
+const hwyLayers = Object.fromEntries(HWY.map(([k, , color, w]) => [k, L.layerGroup([
+  L.polyline([], { renderer: hwyCanvas, interactive: false, color: '#9a6b00', weight: w + 2, opacity: 0.9 }),   // casing
+  L.polyline([], { renderer: hwyCanvas, interactive: false, color, weight: w, opacity: 1 }),
+])]));
+let hwyReady = null;
+window.HIGHWAYS_LOADED = d => { for (const [k] of HWY) hwyLayers[k].eachLayer(l => l.setLatLngs(d[k] || [])); };
+function syncHighways() {
+  if ($('showHighways').checked) hwyReady ??= loadScript('data/highways.js', () => { hwyReady = null; osmStatus('Could not load data/highways.js: run "python fetch_highways.py" in this folder.', true); });
+  const on = new Set($('showHighways').checked ? checkedKeys($('hwyLegend')) : []);
+  for (const [k, l] of Object.entries(hwyLayers)) on.has(k) ? l.addTo(map) : l.remove();
+}
+checkRows($('hwyLegend'), HWY.map(([key, label, color]) => ({ key, label, swatch: `<span class="sw" style="background:${color};border:1px solid #9a6b00"></span>` })), syncHighways);
+$('showHighways').onchange = syncHighways;
+
 map.createPane('contours').style.zIndex = 420;   // above capacity polygons, below power and gas lines
 map.getPane('contours').style.pointerEvents = 'none';
 const contourLayer = new Contours({ pane: 'contours', minZoom: 12, maxNativeZoom: 15, maxZoom: 19,
@@ -1086,6 +1115,7 @@ async function siteReport(o, title) {
     : `<h4>Zoning</h4><p class="muted">No zoning data here yet (cities so far: ${ZONING_CITIES.map(c => esc(c.name)).join(', ')}).</p>`;
   const capRow = (label, c, unit = '') => c ? `<tr><td>${label}</td><td>${c.capacityrange ? esc(c.capacityrange + unit) : 'Not reported'}${c.capacity != null ? ` (exact ${c.capacity} MW)` : ''} · ${esc(c.ldc_name || c.idldc || '')}</td><td></td></tr>` : '';
   marker.setPopupContent(`<div class="pop report"><h3>${esc(title || `Site ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}`)}</h3>
+    <p><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${o.lat.toFixed(6)},${o.lng.toFixed(6)}" target="_blank" rel="noopener">Open Google Street View here ↗</a></p>
     ${zoningRows}
     <h4>Power</h4><table>
       ${row3('Substation', nearest(o, [power.substation]))}
@@ -1181,8 +1211,8 @@ function zoneAt(o, add) {
 }
 
 // --- Shareable link: the address bar's #hash holds the view, basemap, layer choices and any site report
-const LEGENDS = ['ccimLegend', 'osmLegend', 'gasLegend', 'telecomLegend', 'zoningLegend', 'opLegend'];
-const MASTERS = ['showCcim', 'showContours', 'showOsm', 'showGas', 'showTelecom', 'showZoning', 'showOp'];
+const LEGENDS = ['ccimLegend', 'osmLegend', 'gasLegend', 'telecomLegend', 'zoningLegend', 'opLegend', 'hwyLegend'];
+const MASTERS = ['showCcim', 'showContours', 'showOsm', 'showGas', 'showTelecom', 'showZoning', 'showOp', 'showHighways'];
 let restoring = true, hashTimer = null;
 function stateHash() {
   const c = map.getCenter(), q = new URLSearchParams();

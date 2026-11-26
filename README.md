@@ -10,7 +10,8 @@ One map combining:
 Open `index.html` (or the published GitHub Pages link). Tick or untick legend rows to filter capacity ranges, voltage classes and gas facility types.
 
 - **Search** an address or place (Esri World Geocoder); picking a result opens a site report for it.
-- **Check a site:** click the button, then the map, for the zone and Official Plan designation (where available), the nearest substation, power line, gas line, rail corridor, data centre and exchange, plus Ontario capacity at that point.
+- **Highways:** OpenStreetMap motorways and trunk roads in bright yellow, drawn above every other layer (clicks pass through).
+- **Check a site:** click the button, then the map, for a Google Street View link, the zone and Official Plan designation (where available), the nearest substation, power line, gas line, rail corridor, data centre and exchange, plus Ontario capacity at that point.
 - **Copy link:** the address bar keeps the view, basemap, layers and any site report, so a copied link reopens exactly what you see.
 
 ## Refresh the infrastructure data
@@ -37,6 +38,12 @@ For BC, Saskatchewan and Ontario gas pipelines (provincial regulators):
 
 ```
 python fetch_gas_regulators.py
+```
+
+For the highways layer (OpenStreetMap motorways and trunk roads):
+
+```
+python fetch_highways.py
 ```
 
 For municipal zoning and Official Plan land use (add a city in `CITIES` in the script and `ZONING_CITIES` in `index.html`):
